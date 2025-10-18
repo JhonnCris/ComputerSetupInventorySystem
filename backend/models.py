@@ -1,5 +1,6 @@
 # backend/models.py
-
+import pymysql
+import pymysql.cursors
 from backend.database import mydatabase
 from datetime import datetime
 
@@ -16,7 +17,7 @@ def fetch_all_data():
     if not conn:
         return {}, [], [], [], []
 
-    cursor = conn.cursor(dictionary=True)
+    cursor = conn.cursor()
 
     # INVENTORY TABLE
     cursor.execute("""
@@ -153,13 +154,16 @@ def save_maintenance(maintenance_data):
     conn.commit()
     cursor.close()
     conn.close()
+
+
 def fetch_inventory():
     """Fetch all non-archived (active) devices from the inventory table."""
     data = []
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor()
+            # Use DictCursor returns dicts, but we need tuples for the table
+            cursor = conn.cursor(pymysql.cursors.Cursor)  # Use regular cursor for tuples
             cursor.execute("""
                 SELECT device_id, type, brand, model, processor, ram, storage,
                        status, cost, assigned_to, location, purchase_date,
@@ -171,8 +175,14 @@ def fetch_inventory():
             data = cursor.fetchall()
             cursor.close()
             conn.close()
+
+            print(f"Fetched {len(data)} inventory records")  # Debug
+            if data:
+                print(f"First record: {data[0]}")  # Debug
     except Exception as e:
         print("Error fetching inventory:", e)
+        import traceback
+        traceback.print_exc()
     return data
 
 
@@ -182,7 +192,7 @@ def fetch_maintenance():
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor()
+            cursor = conn.cursor(pymysql.cursors.Cursor)
             cursor.execute("""
                 SELECT device_id, type, brand, model, processor, ram, storage, 
                        location, notes, status, COALESCE(assigned_to, '') as assigned_to
@@ -193,8 +203,14 @@ def fetch_maintenance():
             data = cursor.fetchall()
             cursor.close()
             conn.close()
+
+            print(f"Fetched {len(data)} maintenance records")
+            if data:
+                print(f"First maintenance record: {data[0]}")
     except Exception as e:
         print("Error fetching maintenance data:", e)
+        import traceback
+        traceback.print_exc()
     return data
 
 
@@ -204,7 +220,7 @@ def fetch_logs():
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor()
+            cursor = conn.cursor(pymysql.cursors.Cursor)  # Use tuple cursor
             cursor.execute("""
                 SELECT log_id, user_id, action, details, timestamp
                 FROM activity_logs
@@ -213,8 +229,12 @@ def fetch_logs():
             data = cursor.fetchall()
             cursor.close()
             conn.close()
+
+            print(f"Fetched {len(data)} log records")
     except Exception as e:
         print("Error fetching logs:", e)
+        import traceback
+        traceback.print_exc()
     return data
 
 def get_usage_statistics():
@@ -223,7 +243,7 @@ def get_usage_statistics():
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor(dictionary=True)
+            cursor = conn.cursor()
             cursor.execute("""
                 SELECT 
                     i.device_id,
@@ -257,7 +277,7 @@ def get_device_by_id(device_id):
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor(dictionary=True)
+            cursor = conn.cursor()
             cursor.execute("SELECT * FROM inventory WHERE device_id = %s", (device_id,))
             device = cursor.fetchone()
             cursor.close()
@@ -273,7 +293,7 @@ def get_inventory_summary():
     try:
         conn = mydatabase()
         if conn:
-            cursor = conn.cursor(dictionary=True)
+            cursor = conn.cursor()
 
             stats = {}
 

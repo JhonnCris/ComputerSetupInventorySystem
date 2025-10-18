@@ -1,17 +1,27 @@
-#backend - Database
-import mysql.connector
-from mysql.connector import Error
+import pymysql
+
 
 def mydatabase():
-    """Establish connection to MySQL database"""
+    """
+    Establish connection to MySQL database using PyMySQL.
+    Returns:
+        Connection object if successful, otherwise None.
+    """
     try:
-        conn = mysql.connector.connect(
+        conn = pymysql.connect(
             host="localhost",
             user="root",
             password="",
-            database="computerinventorydatabase"
+            database="computerinventorydatabase",
+            charset='utf8mb4',
+            cursorclass=pymysql.cursors.DictCursor
         )
-        return conn
-    except Error as e:
+
+        if conn.open:
+            return conn
+    except pymysql.Error as e:
         print(f"❌ Database connection error: {e}")
-        return None
+    except Exception as e:
+        print(f"❌ Unexpected error: {e}")
+
+    return None
