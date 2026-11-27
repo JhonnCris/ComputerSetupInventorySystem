@@ -1,4 +1,17 @@
+import os
+
 import pymysql
+
+
+def _database_settings():
+    """Read database settings from the environment, not source code."""
+    return {
+        "host": os.getenv("CSIS_DB_HOST", "localhost"),
+        "port": int(os.getenv("CSIS_DB_PORT", "3306")),
+        "user": os.getenv("CSIS_DB_USER", "root"),
+        "password": os.getenv("CSIS_DB_PASSWORD", ""),
+        "database": os.getenv("CSIS_DB_NAME", "computerinventorydatabase"),
+    }
 
 
 def mydatabase():
@@ -9,12 +22,12 @@ def mydatabase():
     """
     try:
         conn = pymysql.connect(
-            host="localhost",
-            user="root",
-            password="",
-            database="computerinventorydatabase",
+            **_database_settings(),
             charset='utf8mb4',
-            cursorclass=pymysql.cursors.DictCursor
+            cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=10,
+            read_timeout=10,
+            write_timeout=10,
         )
 
         if conn.open:

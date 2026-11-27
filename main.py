@@ -10,9 +10,12 @@ def check_package(package_name):
     return spec is not None
 
 
-MATPLOTLIB_AVAILABLE = check_package('matplotlib')
-PANDAS_AVAILABLE = check_package('pandas')
-REPORTLAB_AVAILABLE = check_package('reportlab')
+REQUIRED_PACKAGES = {
+    'PyQt6': check_package('PyQt6'),
+    'pymysql': check_package('pymysql'),
+    'matplotlib': check_package('matplotlib'),
+    'pandas': check_package('pandas'),
+}
 
 
 def main():
@@ -54,22 +57,16 @@ if __name__ == "__main__":
     print("By: Jhonn Crisler C. Lazar")
     print("-" * 50)
 
-    optional_packages = {
-        'matplotlib': MATPLOTLIB_AVAILABLE,
-        'pandas': PANDAS_AVAILABLE,
-        'reportlab': REPORTLAB_AVAILABLE
-    }
-
-    missing_packages = [pkg for pkg, available in optional_packages.items() if not available]
+    missing_packages = [pkg for pkg, available in REQUIRED_PACKAGES.items() if not available]
 
     if missing_packages:
-        print("Note: Some optional features are disabled due to missing packages:")
+        print("Missing required packages:")
         for package in missing_packages:
             print(f"  - {package}")
-        print("\nTo enable all features, install missing packages:")
-        print(f"pip install {' '.join(missing_packages)}")
-        print("\nThe application will run with basic functionality.")
+        print("\nInstall the project dependencies with:")
+        print("pip install -r requirements.txt")
         print("-" * 50)
+        sys.exit(1)
 
     print("Starting application...")
 

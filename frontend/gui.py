@@ -131,27 +131,25 @@ class CSISApp(QMainWindow):
             QMessageBox.warning(self, "Incomplete", "Please enter both username and password.")
             return
 
-        conn = models.mydatabase()
-        if conn:
-            cursor = conn.cursor()
-            cursor.execute("SELECT * FROM users WHERE username=%s AND password=%s", (username, password))
-            user = cursor.fetchone()
-            cursor.close()
-            conn.close()
+        try:
+            user = models.authenticate_user(username, password)
+        except Exception as exc:
+            QMessageBox.critical(self, "Login Error", f"Could not authenticate with the database:\n{exc}")
+            return
 
-            if user:
-                self.current_user_id = user["user_id"]
-                self.current_name = user["name"]
-                self.current_role = user["role"]
+        if user:
+            self.current_user_id = user["user_id"]
+            self.current_name = user["name"]
+            self.current_role = user["role"]
 
-                models.log_activity(self.current_user_id, "Login", f"{self.current_name} logged in.")
+            models.log_activity(self.current_user_id, "Login", f"{self.current_name} logged in.")
 
-                if self.current_role.lower() == "admin":
-                    self.create_admin_dashboard()
-                else:
-                    self.create_manager_dashboard()
+            if self.current_role.lower() == "admin":
+                self.create_admin_dashboard()
             else:
-                QMessageBox.critical(self, "Login Failed", "Invalid username or password.")
+                self.create_manager_dashboard()
+        else:
+            QMessageBox.critical(self, "Login Failed", "Invalid username or password.")
 
     def create_admin_dashboard(self):
         self._cancel_all_refresh_jobs()
@@ -561,7 +559,10 @@ class CSISApp(QMainWindow):
         if dlg.exec() == QDialog.DialogCode.Accepted:
             hours, purpose = dlg.get_values()
             try:
-                models.log_device_usage(device_id, self.current_user_id, float(hours), purpose)
+                usage_hours = float(hours)
+                if usage_hours <= 0:
+                    raise ValueError
+                models.log_device_usage(device_id, self.current_user_id, usage_hours, purpose)
                 models.log_activity(self.current_user_id, "Record Usage",
                                     f"Recorded {hours} hours for device {device_id}")
                 QMessageBox.information(self, "Success", f"Usage recorded: {hours} hours!")

@@ -3,6 +3,86 @@ import pymysql
 import pymysql.cursors
 from backend.database import mydatabase
 from datetime import datetime
+import base64
+import binascii
+import hashlib
+import hmac
+import os
+
+
+PASSWORD_SCHEME = "pbkdf2_sha256"
+PASSWORD_ITERATIONS = 600_000
+
+
+def hash_password(password):
+    """Return a salted PBKDF2-SHA256 password hash suitable for storage."""
+    if not isinstance(password, str) or not password:
+        raise ValueError("Password must not be empty.")
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PASSWORD_ITERATIONS)
+    return "$".join((
+        PASSWORD_SCHEME,
+        str(PASSWORD_ITERATIONS),
+        base64.b64encode(salt).decode("ascii"),
+        base64.b64encode(digest).decode("ascii"),
+    ))
+
+
+def is_password_hash(value):
+    return isinstance(value, str) and value.startswith(f"{PASSWORD_SCHEME}$")
+
+
+def verify_password(password, stored_password):
+    """Verify a password without exposing timing information.
+
+    Returns ``(is_valid, needs_upgrade)``. Plaintext entries are supported only
+    to migrate existing users after their next successful login.
+    """
+    if not isinstance(password, str) or not isinstance(stored_password, str):
+        return False, False
+    if not is_password_hash(stored_password):
+        # Legacy plaintext values are upgraded immediately after a valid login.
+        return hmac.compare_digest(password, stored_password), True
+    try:
+        scheme, iterations, salt, expected = stored_password.split("$", 3)
+        if scheme != PASSWORD_SCHEME:
+            return False, False
+        actual = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), base64.b64decode(salt), int(iterations)
+        )
+        return hmac.compare_digest(actual, base64.b64decode(expected)), False
+    except (ValueError, TypeError, UnicodeEncodeError, binascii.Error):
+        return False, False
+
+
+def authenticate_user(username, password):
+    """Authenticate a user and transparently migrate a legacy plaintext password."""
+    conn = mydatabase()
+    if not conn:
+        return None
+    cursor = conn.cursor()
+    try:
+        cursor.execute(
+            "SELECT user_id, username, password, role, name FROM users WHERE username = %s",
+            (username,),
+        )
+        user = cursor.fetchone()
+        if not user:
+            return None
+        is_valid, needs_upgrade = verify_password(password, user["password"])
+        if not is_valid:
+            return None
+        if needs_upgrade:
+            cursor.execute("UPDATE users SET password = %s WHERE user_id = %s", (hash_password(password), user["user_id"]))
+            conn.commit()
+        user.pop("password", None)
+        return user
+    except pymysql.Error:
+        conn.rollback()
+        raise
+    finally:
+        cursor.close()
+        conn.close()
 
 # ============================================================
 # ✅ LOAD DATA FROM ALL TABLES
@@ -36,7 +116,7 @@ def fetch_all_data():
                 device[date_field] = str(device[date_field])
 
     # USERS TABLE
-    cursor.execute("SELECT user_id, username, password, role, name FROM users")
+    cursor.execute("SELECT user_id, username, role, name FROM users")
     users = {row["username"]: row for row in cursor.fetchall()}
 
     # MAINTENANCE TABLE
@@ -105,14 +185,16 @@ def save_users(users_dict):
     cursor = conn.cursor()
 
     for username, user in users_dict.items():
+        password = user["password"]
+        password_hash = password if is_password_hash(password) else hash_password(password)
         cursor.execute("""
             INSERT INTO users (username, password, role, name)
             VALUES (%s, %s, %s, %s)
             ON DUPLICATE KEY UPDATE
             password=%s, role=%s, name=%s
         """, (
-            username, user["password"], user["role"], user.get("name", username),
-            user["password"], user["role"], user.get("name", username)
+            username, password_hash, user["role"], user.get("name", username),
+            password_hash, user["role"], user.get("name", username)
         ))
 
     conn.commit()
