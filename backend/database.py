@@ -33,8 +33,8 @@ def mydatabase():
         if conn.open:
             return conn
     except pymysql.Error as e:
-        print(f"❌ Database connection error: {e}")
+        print(f"Database connection error: {e}")
     except Exception as e:
-        print(f"❌ Unexpected error: {e}")
+        print(f"Unexpected database error: {e}")
 
     return None

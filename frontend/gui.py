@@ -18,6 +18,31 @@ from functions import reports, utils
 from collections import Counter
 
 
+APP_STYLESHEET = """
+QMainWindow, QWidget { background: #f6f8fb; color: #162033; font-family: "Segoe UI"; font-size: 10pt; }
+QLabel { background: transparent; }
+QFrame#sidebar { background: #102a43; border: none; }
+QFrame#topbar { background: #ffffff; border-bottom: 1px solid #dce3ed; }
+QFrame#loginCard, QFrame#metricCard { background: #ffffff; border: 1px solid #dce3ed; border-radius: 14px; }
+QLineEdit, QTextEdit, QComboBox { background: #ffffff; border: 1px solid #bcc9d8; border-radius: 7px; padding: 8px 10px; selection-background-color: #0f766e; }
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus { border: 2px solid #0f766e; }
+QPushButton { background: #e8eef5; color: #162033; border: 0; border-radius: 7px; font-weight: 600; padding: 8px 14px; min-height: 18px; }
+QPushButton:hover { background: #dbe7f1; }
+QPushButton:focus { outline: none; border: 2px solid #0f766e; }
+QPushButton#primaryButton { background: #0f766e; color: #ffffff; }
+QPushButton#primaryButton:hover { background: #0b625c; }
+QPushButton#navButton { background: transparent; color: #d8e5f1; border-radius: 7px; padding: 10px 14px; text-align: left; }
+QPushButton#navButton:hover { background: #1b4569; color: #ffffff; }
+QPushButton#dangerButton { background: #b42318; color: #ffffff; }
+QPushButton#dangerButton:hover { background: #8f1c13; }
+QTableWidget { background: #ffffff; alternate-background-color: #f8fafc; border: 1px solid #dce3ed; border-radius: 8px; gridline-color: #e5eaf0; selection-background-color: #d7f2ee; selection-color: #162033; }
+QTableWidget::item { padding: 7px; border-bottom: 1px solid #edf1f5; }
+QHeaderView::section { background: #eef3f8; color: #34465a; border: none; border-bottom: 1px solid #dce3ed; padding: 9px; font-weight: 700; }
+QDialog { background: #f6f8fb; }
+QMessageBox QPushButton { min-width: 84px; }
+"""
+
+
 class CSISApp(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -27,6 +52,7 @@ class CSISApp(QMainWindow):
         # ======================================================
         self.setWindowTitle("Computer Setup Inventory System (CSIS)")
         self.resize(1200, 750)
+        self.setStyleSheet(APP_STYLESHEET)
 
         # Data storage
         self.users, self.inventory, self.maintenance, self.assignments, self.logs = models.fetch_all_data()
@@ -77,30 +103,35 @@ class CSISApp(QMainWindow):
                     item.widget().deleteLater()
             self.login_widget.layout().deleteLater()
 
+        self.login_widget.setObjectName("loginShell")
         layout = QVBoxLayout()
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.setContentsMargins(24, 24, 24, 24)
 
         title = QLabel("Computer Setup Inventory System")
-        title.setStyleSheet("font-size: 18pt; font-weight: bold; color: white;")
+        title.setStyleSheet("font-size: 22pt; font-weight: 700; color: #102a43;")
         layout.addWidget(title, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        login_label = QLabel("Login")
-        login_label.setStyleSheet("font-size: 16pt; font-weight: bold; color: white;")
+        login_label = QLabel("Sign in to manage your equipment")
+        login_label.setStyleSheet("font-size: 11pt; color: #52657a; margin-bottom: 10px;")
         layout.addWidget(login_label, alignment=Qt.AlignmentFlag.AlignCenter)
 
         form_widget = QWidget()
         form_layout = QVBoxLayout()
 
-        username_label = QLabel("Username:")
-        username_label.setStyleSheet("color: white; font-weight: bold;")
+        username_label = QLabel("Username")
+        username_label.setStyleSheet("font-weight: 600;")
         self.username_entry = QLineEdit()
         self.username_entry.setFixedWidth(300)
+        self.username_entry.setPlaceholderText("Enter your username")
 
-        password_label = QLabel("Password:")
-        password_label.setStyleSheet("color: white; font-weight: bold;")
+        password_label = QLabel("Password")
+        password_label.setStyleSheet("font-weight: 600;")
         self.password_entry = QLineEdit()
         self.password_entry.setEchoMode(QLineEdit.EchoMode.Password)
         self.password_entry.setFixedWidth(300)
+        self.password_entry.setPlaceholderText("Enter your password")
+        self.password_entry.returnPressed.connect(self.attempt_login)
 
         form_layout.addWidget(username_label)
         form_layout.addWidget(self.username_entry)
@@ -110,15 +141,15 @@ class CSISApp(QMainWindow):
         form_widget.setLayout(form_layout)
         layout.addWidget(form_widget, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        login_btn = QPushButton("Login")
-        login_btn.setStyleSheet("background-color: #2b6cb0; color: white; font-weight: bold; padding: 8px 20px;")
+        login_btn = QPushButton("Sign in")
+        login_btn.setObjectName("primaryButton")
         login_btn.clicked.connect(self.attempt_login)
         login_btn.setFixedWidth(150)
         layout.addWidget(login_btn, alignment=Qt.AlignmentFlag.AlignCenter)
 
-        container = QWidget()
+        container = QFrame()
+        container.setObjectName("loginCard")
         container.setLayout(layout)
-        container.setStyleSheet("background-color: #1e3a5f;")
 
         self.login_widget.setLayout(QVBoxLayout())
         self.login_widget.layout().addWidget(container)
@@ -154,75 +185,67 @@ class CSISApp(QMainWindow):
     def create_admin_dashboard(self):
         self._cancel_all_refresh_jobs()
 
-        # Clear and rebuild admin widget
+        self.stack.removeWidget(self.admin_widget)
+        self.admin_widget.deleteLater()
         self.admin_widget = QWidget()
-        layout = QVBoxLayout()
+        layout = QHBoxLayout(self.admin_widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        # Header
-        header_frame = QFrame()
-        header_frame.setStyleSheet("background-color: #1e3a5f;")
-        header_layout = QHBoxLayout()
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(220)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(16, 22, 16, 18)
+        brand = QLabel("CSIS")
+        brand.setStyleSheet("color: white; font-size: 20pt; font-weight: 700;")
+        sidebar_layout.addWidget(brand)
+        system_label = QLabel("Computer Setup\nInventory System")
+        system_label.setStyleSheet("color: #a8c0d8; font-size: 9pt; margin-bottom: 22px;")
+        sidebar_layout.addWidget(system_label)
 
-        welcome_label = QLabel(f"Welcome, {self.current_name} (Admin)")
-        welcome_label.setStyleSheet("color: white; font-size: 16pt; font-weight: bold;")
-        header_layout.addWidget(welcome_label)
-
-        header_layout.addStretch()
-
-        logout_btn = QPushButton("Logout")
-        logout_btn.setStyleSheet("background-color: #e53e3e; color: white; font-weight: bold; padding: 5px 15px;")
+        navigation = [
+            ("Overview", self.create_home_tab),
+            ("Inventory", self.create_inventory_tab),
+            ("Maintenance", self.create_maintenance_tab),
+            ("Reports", self.create_reports_tab),
+            ("Analytics", self.create_charts_tab),
+            ("Activity", self.create_logs_tab),
+        ]
+        for label, handler in navigation:
+            button = QPushButton(label)
+            button.setObjectName("navButton")
+            button.clicked.connect(handler)
+            sidebar_layout.addWidget(button)
+        sidebar_layout.addStretch()
+        signed_in = QLabel(f"Signed in as\n{self.current_name}")
+        signed_in.setStyleSheet("color: #a8c0d8; font-size: 9pt; padding: 8px 4px;")
+        sidebar_layout.addWidget(signed_in)
+        logout_btn = QPushButton("Sign out")
+        logout_btn.setObjectName("dangerButton")
         logout_btn.clicked.connect(self.logout_user)
-        header_layout.addWidget(logout_btn)
+        sidebar_layout.addWidget(logout_btn)
+        layout.addWidget(sidebar)
 
-        header_frame.setLayout(header_layout)
-        layout.addWidget(header_frame)
-
-        # Navigation
-        nav_frame = QFrame()
-        nav_frame.setStyleSheet("background-color: #2b6cb0;")
-        nav_layout = QHBoxLayout()
-
-        btn_home = QPushButton("Home")
-        btn_home.setStyleSheet(
-            "background-color: #2b6cb0; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_home.clicked.connect(self.create_home_tab)
-
-        btn_inventory = QPushButton("Inventory")
-        btn_inventory.setStyleSheet(
-            "background-color: #2b6cb0; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_inventory.clicked.connect(self.create_inventory_tab)
-
-        btn_maintenance = QPushButton("Maintenance")
-        btn_maintenance.setStyleSheet(
-            "background-color: #2b6cb0; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_maintenance.clicked.connect(self.create_maintenance_tab)
-
-        btn_reports = QPushButton("Reports")
-        btn_reports.setStyleSheet(
-            "background-color: #2b6cb0; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_reports.clicked.connect(self.create_reports_tab)
-
-        btn_charts = QPushButton("Charts")
-        btn_charts.setStyleSheet(
-            "background-color: #2f855a; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_charts.clicked.connect(self.create_charts_tab)
-
-        btn_logs = QPushButton("Logs")
-        btn_logs.setStyleSheet(
-            "background-color: #4a5568; color: white; font-weight: bold; border: none; padding: 8px 15px;")
-        btn_logs.clicked.connect(self.create_logs_tab)
-
-        for btn in [btn_home, btn_inventory, btn_maintenance, btn_reports, btn_charts, btn_logs]:
-            nav_layout.addWidget(btn)
-
-        nav_frame.setLayout(nav_layout)
-        layout.addWidget(nav_frame)
-
-        # Content area
+        workspace = QWidget()
+        workspace_layout = QVBoxLayout(workspace)
+        workspace_layout.setContentsMargins(28, 22, 28, 28)
+        workspace_layout.setSpacing(18)
+        topbar = QFrame()
+        topbar.setObjectName("topbar")
+        topbar_layout = QHBoxLayout(topbar)
+        topbar_layout.setContentsMargins(0, 0, 0, 12)
+        heading = QLabel("Workspace")
+        heading.setStyleSheet("font-size: 16pt; font-weight: 700; color: #102a43;")
+        topbar_layout.addWidget(heading)
+        topbar_layout.addStretch()
+        role_label = QLabel("Administrator")
+        role_label.setStyleSheet("color: #52657a; font-weight: 600;")
+        topbar_layout.addWidget(role_label)
+        workspace_layout.addWidget(topbar)
         self.content_frame = QStackedWidget()
-        layout.addWidget(self.content_frame)
-
-        self.admin_widget.setLayout(layout)
+        workspace_layout.addWidget(self.content_frame)
+        layout.addWidget(workspace)
         self.stack.addWidget(self.admin_widget)
         self.stack.setCurrentWidget(self.admin_widget)
 
@@ -231,7 +254,8 @@ class CSISApp(QMainWindow):
     def create_manager_dashboard(self):
         self._cancel_all_refresh_jobs()
 
-        # Clear and rebuild manager widget
+        self.stack.removeWidget(self.manager_widget)
+        self.manager_widget.deleteLater()
         self.manager_widget = QWidget()
         layout = QVBoxLayout()
 
@@ -646,12 +670,12 @@ class CSISApp(QMainWindow):
 
         def make_card(title, value):
             card = QFrame()
-            card.setStyleSheet("background-color: white; border: 1px solid #ccc; border-radius: 5px; padding: 10px;")
+            card.setObjectName("metricCard")
             card_layout = QVBoxLayout()
             title_label = QLabel(title)
-            title_label.setStyleSheet("font-weight: bold; font-size: 10pt;")
+            title_label.setStyleSheet("font-weight: 600; font-size: 10pt; color: #52657a;")
             value_label = QLabel(str(value))
-            value_label.setStyleSheet("font-size: 14pt; font-weight: bold;")
+            value_label.setStyleSheet("font-size: 22pt; font-weight: 700; color: #102a43;")
             card_layout.addWidget(title_label, alignment=Qt.AlignmentFlag.AlignCenter)
             card_layout.addWidget(value_label, alignment=Qt.AlignmentFlag.AlignCenter)
             card.setLayout(card_layout)
@@ -666,8 +690,8 @@ class CSISApp(QMainWindow):
         layout.addWidget(cards_frame)
 
         # Overview text
-        title = QLabel("System Overview")
-        title.setStyleSheet("font-size: 14pt; font-weight: bold;")
+        title = QLabel("Inventory overview")
+        title.setStyleSheet("font-size: 18pt; font-weight: 700; color: #102a43;")
         layout.addWidget(title)
 
         overview = QTextEdit()
@@ -678,7 +702,7 @@ class CSISApp(QMainWindow):
             f"Devices Under Maintenance: {total_maintenance}\n"
             f"Archived Devices: {archived}\n"
         )
-        overview.setText(overview_text)
+        overview.setText(overview_text + "\nUse Inventory to add, update, and archive devices.")
         layout.addWidget(overview)
 
         page.setLayout(layout)
